@@ -1,0 +1,62 @@
+name: Build Windows exe and installer
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Install Python deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: PyInstaller build (onefile)
+        run: |
+          pyinstaller --noconfirm --onefile --name ProjectManager --add-data "frontend\\dist;frontend/dist" --add-data "data.db;." web.py
+
+      - name: Prepare NSIS installer files
+        run: |
+          mkdir installer
+          if exist dist\\ProjectManager.exe (
+            copy dist\\ProjectManager.exe installer\\
+          ) else (
+            xcopy /E /I dist\\ProjectManager installer\\
+          )
+          if exist extras\\MicrosoftEdgeWebView2RuntimeInstallerX64.exe copy extras\\MicrosoftEdgeWebView2RuntimeInstallerX64.exe installer\\
+
+      - name: Install NSIS
+        run: choco install nsis -y
+
+      - name: Build installer
+        run: '"C:\\Program Files (x86)\\NSIS\\makensis.exe" installer.nsi'
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-artifacts
+          path: |
+            dist\\ProjectManager
+            ProjectManager-Installer-1.0.0.exe
